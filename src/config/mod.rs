@@ -1,0 +1,50 @@
+pub mod history;
+pub mod profile;
+pub mod thumbnails;
+pub mod vault;
+
+use directories::ProjectDirs;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// Display mode for the Saved & Recent Connections section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum HistoryViewMode {
+    #[default]
+    Tiles,
+    Table,
+}
+
+/// Global application settings persisted alongside connection history.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppSettings {
+    pub save_thumbnails_by_default: bool,
+    pub clipboard_sync_enabled: bool,
+    pub show_hud_overlay: bool,
+    pub sort_order: profile::SortOrder,
+    pub dark_mode: bool,
+    #[serde(default)]
+    pub history_view_mode: HistoryViewMode,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            save_thumbnails_by_default: true,
+            clipboard_sync_enabled: true,
+            show_hud_overlay: false,
+            sort_order: profile::SortOrder::LastConnected,
+            dark_mode: true,
+            history_view_mode: HistoryViewMode::Tiles,
+        }
+    }
+}
+
+/// Resolves Windows AppData directories for config, history, and thumbnails.
+pub fn app_data_dir() -> PathBuf {
+    if let Some(proj) = ProjectDirs::from("io", "gaVNC", "gaVNC") {
+        proj.data_local_dir().to_path_buf()
+    } else {
+        PathBuf::from(".").join("gaVNC_data")
+    }
+}

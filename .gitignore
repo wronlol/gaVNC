@@ -1,0 +1,7 @@
+/target/
+/gaVNC_data/
+/rvnc_data/
+gaVNC_*.png
+rvnc_*.png
+**/*.rs.bk
+*.pdb

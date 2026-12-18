@@ -1,0 +1,32 @@
+[package]
+name = "gaVNC"
+version = "0.1.0"
+edition = "2021"
+authors = ["Łukasz Gawron"]
+license = "Unlicense"
+description = "Fast, modern tabbed VNC Viewer for Windows written in Rust"
+
+[dependencies]
+anyhow = "1.0"
+arboard = "3.7"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.5", features = ["derive"] }
+directories = "6.0"
+eframe = "0.38"
+image = { version = "0.25", default-features = false, features = ["png"] }
+keyring = { version = "3.6", features = ["windows-native"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.43", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.11", features = ["v4", "serde"] }
+vnc-rs = "0.6.1"
+
+[build-dependencies]
+winres = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
