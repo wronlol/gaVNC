@@ -49,8 +49,17 @@ pub enum SessionEvent {
     Error(String),
     AuthRequired {
         reply_tx: oneshot::Sender<Option<String>>,
+        error_message: Option<String>,
     },
     Disconnected,
+}
+
+fn is_auth_failure(err: &VncError) -> bool {
+    if matches!(err, VncError::WrongPassword) {
+        return true;
+    }
+    let msg = err.to_string().to_ascii_lowercase();
+    msg.contains("password") || msg.contains("auth")
 }
 
 /// Runs an asynchronous VNC client session for the given profile.
@@ -61,75 +70,95 @@ pub async fn run_vnc_session(
     evt_tx: mpsc::UnboundedSender<SessionEvent>,
 ) {
     let addr = profile.address();
-    let stream = match TcpStream::connect(&addr).await {
-        Ok(s) => {
-            let _ = s.set_nodelay(true);
-            s
-        }
-        Err(e) => {
-            let _ = evt_tx.send(SessionEvent::Error(format!("TCP connect failed: {e}")));
-            let _ = evt_tx.send(SessionEvent::Disconnected);
-            return;
-        }
-    };
+    let mut current_password = password;
+    let mut auth_error: Option<String> = None;
 
-    let evt_tx_auth = evt_tx.clone();
-    let mut connector = VncConnector::new(stream)
-        .set_auth_method(async move {
-            if let Some(pw) = password {
-                return Ok(pw);
+    let vnc = loop {
+        let stream = match TcpStream::connect(&addr).await {
+            Ok(s) => {
+                let _ = s.set_nodelay(true);
+                s
             }
-            let (reply_tx, reply_rx) = oneshot::channel();
-            if evt_tx_auth
-                .send(SessionEvent::AuthRequired { reply_tx })
-                .is_err()
-            {
-                return Err(VncError::NoPassword);
+            Err(e) => {
+                let _ = evt_tx.send(SessionEvent::Error(format!("TCP connect failed: {e}")));
+                let _ = evt_tx.send(SessionEvent::Disconnected);
+                return;
             }
-            match reply_rx.await {
-                Ok(Some(pw)) => Ok(pw),
-                _ => Err(VncError::NoPassword),
-            }
-        })
-        .allow_shared(profile.shared_session)
-        .set_pixel_format(PixelFormat::rgba());
+        };
 
-    connector = match profile.quality {
-        QualityPreset::Lossless => connector
-            .add_encoding(VncEncoding::Zrle)
-            .add_encoding(VncEncoding::CopyRect)
-            .add_encoding(VncEncoding::Raw),
-        QualityPreset::Balanced | QualityPreset::Auto => connector
-            .add_encoding(VncEncoding::Tight)
-            .add_encoding(VncEncoding::Zrle)
-            .add_encoding(VncEncoding::CopyRect)
-            .add_encoding(VncEncoding::Raw),
-        QualityPreset::LowBandwidth => connector
-            .add_encoding(VncEncoding::Tight)
-            .add_encoding(VncEncoding::Zrle)
-            .add_encoding(VncEncoding::CopyRect),
-    };
+        let pw_opt = current_password.take();
+        let err_msg = auth_error.take();
+        let evt_tx_auth = evt_tx.clone();
+        let mut connector = VncConnector::new(stream)
+            .set_auth_method(async move {
+                if let Some(pw) = pw_opt {
+                    return Ok(pw);
+                }
+                let (reply_tx, reply_rx) = oneshot::channel();
+                if evt_tx_auth
+                    .send(SessionEvent::AuthRequired {
+                        reply_tx,
+                        error_message: err_msg,
+                    })
+                    .is_err()
+                {
+                    return Err(VncError::NoPassword);
+                }
+                match reply_rx.await {
+                    Ok(Some(pw)) => Ok(pw),
+                    _ => Err(VncError::NoPassword),
+                }
+            })
+            .allow_shared(profile.shared_session)
+            .set_pixel_format(PixelFormat::rgba());
 
-    let vnc = match connector.build() {
-        Ok(state) => match state.try_start().await {
-            Ok(started) => match started.finish() {
-                Ok(client) => client,
+        connector = match profile.quality {
+            QualityPreset::Lossless => connector
+                .add_encoding(VncEncoding::Zrle)
+                .add_encoding(VncEncoding::CopyRect)
+                .add_encoding(VncEncoding::Raw),
+            QualityPreset::Balanced | QualityPreset::Auto => connector
+                .add_encoding(VncEncoding::Tight)
+                .add_encoding(VncEncoding::Zrle)
+                .add_encoding(VncEncoding::CopyRect)
+                .add_encoding(VncEncoding::Raw),
+            QualityPreset::LowBandwidth => connector
+                .add_encoding(VncEncoding::Tight)
+                .add_encoding(VncEncoding::Zrle)
+                .add_encoding(VncEncoding::CopyRect),
+        };
+
+        match connector.build() {
+            Ok(state) => match state.try_start().await {
+                Ok(started) => match started.finish() {
+                    Ok(client) => break client,
+                    Err(e) => {
+                        let _ = evt_tx.send(SessionEvent::Error(format!("RFB finish failed: {e}")));
+                        let _ = evt_tx.send(SessionEvent::Disconnected);
+                        return;
+                    }
+                },
+                Err(VncError::NoPassword) => {
+                    let _ = evt_tx.send(SessionEvent::Disconnected);
+                    return;
+                }
+                Err(e) if is_auth_failure(&e) => {
+                    auth_error = Some("Incorrect password. Please try again.".into());
+                    continue;
+                }
                 Err(e) => {
-                    let _ = evt_tx.send(SessionEvent::Error(format!("RFB finish failed: {e}")));
+                    let _ = evt_tx.send(SessionEvent::Error(format!(
+                        "RFB handshake/auth failed: {e}"
+                    )));
                     let _ = evt_tx.send(SessionEvent::Disconnected);
                     return;
                 }
             },
             Err(e) => {
-                let _ = evt_tx.send(SessionEvent::Error(format!("RFB handshake/auth failed: {e}")));
+                let _ = evt_tx.send(SessionEvent::Error(format!("Connector build failed: {e}")));
                 let _ = evt_tx.send(SessionEvent::Disconnected);
                 return;
             }
-        },
-        Err(e) => {
-            let _ = evt_tx.send(SessionEvent::Error(format!("Connector build failed: {e}")));
-            let _ = evt_tx.send(SessionEvent::Disconnected);
-            return;
         }
     };
 

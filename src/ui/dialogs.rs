@@ -345,6 +345,10 @@ pub fn show_password_prompt_dialog(
                 "The VNC server at {} requires a password.",
                 session.profile.address()
             ));
+            if let Some(err) = &auth.error_message {
+                ui.add_space(4.0);
+                ui.colored_label(egui::Color32::LIGHT_RED, err);
+            }
             ui.add_space(6.0);
 
             let resp = ui.add(

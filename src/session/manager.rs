@@ -30,6 +30,7 @@ pub struct PendingAuth {
     pub password_input: String,
     pub remember: bool,
     pub focused_once: bool,
+    pub error_message: Option<String>,
 }
 
 /// Represents a single open VNC session tab.
@@ -311,12 +312,16 @@ impl SessionManager {
                         session.pending_auth = None;
                         session.status = ConnectionStatus::Error(msg);
                     }
-                    SessionEvent::AuthRequired { reply_tx } => {
+                    SessionEvent::AuthRequired {
+                        reply_tx,
+                        error_message,
+                    } => {
                         session.pending_auth = Some(PendingAuth {
                             reply_tx,
                             password_input: String::new(),
                             remember: session.profile.remember_password,
                             focused_once: false,
+                            error_message,
                         });
                     }
                     SessionEvent::Disconnected => {
