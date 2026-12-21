@@ -4,7 +4,7 @@ use crate::config::profile::ConnectionProfile;
 use crate::config::vault;
 use crate::input::special_keys::StickyModifiers;
 use crate::session::manager::SessionManager;
-use crate::ui::dialogs::{EditProfileDialog, SettingsDialogState};
+use crate::ui::dialogs::{show_password_prompt_dialog, EditProfileDialog, SettingsDialogState};
 use crate::ui::home::{HomeAction, HomeState};
 use crate::ui::tab_bar::{show_tab_bar, TabBarAction};
 use crate::ui::toolbar::{show_session_toolbar, ToolbarAction};
@@ -172,6 +172,13 @@ impl eframe::App for GaVncApp {
             });
 
         // Modals
+        if let Some(active_idx) = self.sessions.active_tab {
+            if let Some(session) = self.sessions.sessions.get_mut(active_idx) {
+                if show_password_prompt_dialog(&ctx, session, &mut self.history) {
+                    self.sessions.close_tab(active_idx, &self.history);
+                }
+            }
+        }
         if let Some(mut dialog) = self.edit_dialog.take() {
             if dialog.show(&ctx, &mut self.history).is_none() {
                 self.edit_dialog = Some(dialog);

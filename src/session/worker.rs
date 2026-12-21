@@ -2,8 +2,8 @@ use crate::config::profile::{ConnectionProfile, QualityPreset};
 use crate::input::keymap::char_to_keysym;
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc;
-use vnc::{PixelFormat, VncConnector, VncEncoding, VncEvent, X11Event};
+use tokio::sync::{mpsc, oneshot};
+use vnc::{PixelFormat, VncConnector, VncEncoding, VncError, VncEvent, X11Event};
 
 /// Commands sent from the UI thread to the background VNC session task.
 #[derive(Debug)]
@@ -47,6 +47,9 @@ pub enum SessionEvent {
         kbps: f32,
     },
     Error(String),
+    AuthRequired {
+        reply_tx: oneshot::Sender<Option<String>>,
+    },
     Disconnected,
 }
 
@@ -70,9 +73,24 @@ pub async fn run_vnc_session(
         }
     };
 
-    let pw = password.unwrap_or_default();
+    let evt_tx_auth = evt_tx.clone();
     let mut connector = VncConnector::new(stream)
-        .set_auth_method(async move { Ok(pw) })
+        .set_auth_method(async move {
+            if let Some(pw) = password {
+                return Ok(pw);
+            }
+            let (reply_tx, reply_rx) = oneshot::channel();
+            if evt_tx_auth
+                .send(SessionEvent::AuthRequired { reply_tx })
+                .is_err()
+            {
+                return Err(VncError::NoPassword);
+            }
+            match reply_rx.await {
+                Ok(Some(pw)) => Ok(pw),
+                _ => Err(VncError::NoPassword),
+            }
+        })
         .allow_shared(profile.shared_session)
         .set_pixel_format(PixelFormat::rgba());
 

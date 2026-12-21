@@ -5,7 +5,7 @@ use crate::config::profile::{ConnectionProfile, ScalingMode};
 use crate::config::thumbnails;
 use eframe::egui;
 use tokio::runtime::Runtime;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 /// Current connection state of a VNC tab.
@@ -24,11 +24,20 @@ pub struct SessionStats {
     pub kbps: f32,
 }
 
+/// Pending interactive password prompt requested by a VNC server.
+pub struct PendingAuth {
+    pub reply_tx: oneshot::Sender<Option<String>>,
+    pub password_input: String,
+    pub remember: bool,
+    pub focused_once: bool,
+}
+
 /// Represents a single open VNC session tab.
 pub struct VncSession {
     pub tab_id: Uuid,
     pub profile: ConnectionProfile,
     pub status: ConnectionStatus,
+    pub pending_auth: Option<PendingAuth>,
     pub fb_width: u16,
     pub fb_height: u16,
     pub framebuffer: Vec<u8>,
@@ -186,6 +195,7 @@ impl SessionManager {
             scaling: profile.scaling,
             profile: profile.clone(),
             status: ConnectionStatus::Connecting,
+            pending_auth: None,
             fb_width: 0,
             fb_height: 0,
             framebuffer: Vec::new(),
@@ -298,9 +308,19 @@ impl SessionManager {
                         session.stats = SessionStats { fps, kbps };
                     }
                     SessionEvent::Error(msg) => {
+                        session.pending_auth = None;
                         session.status = ConnectionStatus::Error(msg);
                     }
+                    SessionEvent::AuthRequired { reply_tx } => {
+                        session.pending_auth = Some(PendingAuth {
+                            reply_tx,
+                            password_input: String::new(),
+                            remember: session.profile.remember_password,
+                            focused_once: false,
+                        });
+                    }
                     SessionEvent::Disconnected => {
+                        session.pending_auth = None;
                         if !matches!(session.status, ConnectionStatus::Error(_)) {
                             session.status = ConnectionStatus::Disconnected;
                         }

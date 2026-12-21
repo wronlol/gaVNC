@@ -3,6 +3,7 @@ use crate::config::app_data_dir;
 use crate::config::history::HistoryStore;
 use crate::config::profile::{ConnectionProfile, QualityPreset, ScalingMode};
 use crate::config::vault;
+use crate::session::manager::VncSession;
 use eframe::egui;
 
 /// State for the Edit Profile / Alias modal dialog.
@@ -318,5 +319,80 @@ impl SettingsDialogState {
                 }
             });
         self.open = still_open;
+    }
+}
+
+/// Renders an interactive password prompt when a VNC server requests VNCAuth and no password was saved.
+/// Returns `true` if the user cancelled and the tab should be closed.
+pub fn show_password_prompt_dialog(
+    ctx: &egui::Context,
+    session: &mut VncSession,
+    history: &mut HistoryStore,
+) -> bool {
+    let Some(mut auth) = session.pending_auth.take() else {
+        return false;
+    };
+
+    let mut submit = false;
+    let mut cancel = false;
+
+    egui::Window::new(format!("Password Required — {}", session.profile.display_name()))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .show(ctx, |ui| {
+            ui.label(format!(
+                "The VNC server at {} requires a password.",
+                session.profile.address()
+            ));
+            ui.add_space(6.0);
+
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut auth.password_input)
+                    .password(true)
+                    .desired_width(260.0)
+                    .hint_text("Enter VNC password"),
+            );
+            if !auth.focused_once {
+                resp.request_focus();
+                auth.focused_once = true;
+            }
+            if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                submit = true;
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                cancel = true;
+            }
+
+            ui.add_space(4.0);
+            ui.checkbox(&mut auth.remember, "Remember password in Windows Credential Manager");
+            ui.add_space(8.0);
+
+            ui.horizontal(|ui| {
+                if ui.button("Connect").clicked() {
+                    submit = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+
+    if submit {
+        session.profile.remember_password = auth.remember;
+        if auth.remember && !auth.password_input.is_empty() {
+            if vault::save_password(session.profile.id, &auth.password_input).is_ok() {
+                session.profile.has_saved_password = true;
+            }
+        }
+        history.upsert_profile(session.profile.clone());
+        let _ = auth.reply_tx.send(Some(auth.password_input));
+        false
+    } else if cancel {
+        let _ = auth.reply_tx.send(None);
+        true
+    } else {
+        session.pending_auth = Some(auth);
+        false
     }
 }
