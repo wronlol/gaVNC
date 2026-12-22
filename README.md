@@ -19,4 +19,4 @@ cargo run --release -- 192.168.1.50:5900
 ```
 
 ## License
-Released into the public domain under [The Unlicense](LICENSE).
+Licensed under the [MIT License](LICENSE) — © 2026 Łukasz Gawron.

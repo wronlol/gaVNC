@@ -271,7 +271,7 @@ impl SettingsDialogState {
                                 ui.end_row();
 
                                 ui.strong("License:");
-                                ui.label("The Unlicense (Public Domain — free for any use)");
+                                ui.label("MIT License (© 2026 Łukasz Gawron)");
                                 ui.end_row();
 
                                 ui.strong("Built with:");
@@ -308,7 +308,7 @@ impl SettingsDialogState {
                             }
                             if ui.button("📋 Copy Version Info").clicked() {
                                 let info = format!(
-                                    "gaVNC v{version} ({build_mode}, Windows x86_64)\nAuthor: Łukasz Gawron\nLicense: The Unlicense\nData: {}",
+                                    "gaVNC v{version} ({build_mode}, Windows x86_64)\nAuthor: Łukasz Gawron\nLicense: MIT\nData: {}",
                                     data_dir.display()
                                 );
                                 clipboard.apply_remote_text(&info);
