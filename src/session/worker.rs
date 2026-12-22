@@ -1,5 +1,7 @@
 use crate::config::profile::{ConnectionProfile, QualityPreset};
 use crate::input::keymap::char_to_keysym;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
@@ -54,12 +56,15 @@ pub enum SessionEvent {
     Disconnected,
 }
 
-fn is_auth_failure(err: &VncError) -> bool {
-    if matches!(err, VncError::WrongPassword) {
-        return true;
+fn is_auth_failure(err: &VncError, auth_attempted: bool) -> bool {
+    match err {
+        VncError::WrongPassword => true,
+        VncError::General(_) if auth_attempted => true,
+        _ => {
+            let msg = err.to_string().to_ascii_lowercase();
+            msg.contains("password") || msg.contains("auth")
+        }
     }
-    let msg = err.to_string().to_ascii_lowercase();
-    msg.contains("password") || msg.contains("auth")
 }
 
 /// Runs an asynchronous VNC client session for the given profile.
@@ -71,7 +76,6 @@ pub async fn run_vnc_session(
 ) {
     let addr = profile.address();
     let mut current_password = password;
-    let mut auth_error: Option<String> = None;
 
     let vnc = loop {
         let stream = match TcpStream::connect(&addr).await {
@@ -87,10 +91,12 @@ pub async fn run_vnc_session(
         };
 
         let pw_opt = current_password.take();
-        let err_msg = auth_error.take();
         let evt_tx_auth = evt_tx.clone();
+        let auth_attempted = Arc::new(AtomicBool::new(false));
+        let auth_attempted_cb = Arc::clone(&auth_attempted);
         let mut connector = VncConnector::new(stream)
             .set_auth_method(async move {
+                auth_attempted_cb.store(true, Ordering::SeqCst);
                 if let Some(pw) = pw_opt {
                     return Ok(pw);
                 }
@@ -98,7 +104,7 @@ pub async fn run_vnc_session(
                 if evt_tx_auth
                     .send(SessionEvent::AuthRequired {
                         reply_tx,
-                        error_message: err_msg,
+                        error_message: None,
                     })
                     .is_err()
                 {
@@ -142,9 +148,30 @@ pub async fn run_vnc_session(
                     let _ = evt_tx.send(SessionEvent::Disconnected);
                     return;
                 }
-                Err(e) if is_auth_failure(&e) => {
-                    auth_error = Some("Incorrect password. Please try again.".into());
-                    continue;
+                Err(e) if is_auth_failure(&e, auth_attempted.load(Ordering::SeqCst)) => {
+                    // Prompt the user BEFORE opening a new TCP connection to avoid
+                    // triggering server-side rejection / brute-force lockout and idle sockets.
+                    let (reply_tx, reply_rx) = oneshot::channel();
+                    if evt_tx
+                        .send(SessionEvent::AuthRequired {
+                            reply_tx,
+                            error_message: Some("Incorrect password. Please try again.".into()),
+                        })
+                        .is_err()
+                    {
+                        let _ = evt_tx.send(SessionEvent::Disconnected);
+                        return;
+                    }
+                    match reply_rx.await {
+                        Ok(Some(new_pw)) => {
+                            current_password = Some(new_pw);
+                            continue;
+                        }
+                        _ => {
+                            let _ = evt_tx.send(SessionEvent::Disconnected);
+                            return;
+                        }
+                    }
                 }
                 Err(e) => {
                     let _ = evt_tx.send(SessionEvent::Error(format!(
@@ -270,4 +297,17 @@ pub async fn run_vnc_session(
     }
 
     let _ = evt_tx.send(SessionEvent::Disconnected);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_rfb38_rejected_after_auth_attempt() {
+        let err = VncError::General("Your connection has been rejected".into());
+        assert!(is_auth_failure(&err, true));
+        assert!(!is_auth_failure(&err, false));
+        assert!(is_auth_failure(&VncError::WrongPassword, false));
+    }
 }
