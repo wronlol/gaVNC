@@ -36,7 +36,9 @@ pub fn show_tab_bar(
         for (idx, session) in sessions.sessions.iter().enumerate() {
             let is_active = sessions.active_tab == Some(idx);
             let status_color = match &session.status {
-                ConnectionStatus::Connecting => egui::Color32::from_rgb(240, 180, 40),
+                ConnectionStatus::Connecting | ConnectionStatus::Reconnecting { .. } => {
+                    egui::Color32::from_rgb(240, 180, 40)
+                }
                 ConnectionStatus::Connected => egui::Color32::from_rgb(60, 200, 100),
                 ConnectionStatus::Error(_) | ConnectionStatus::Disconnected => {
                     egui::Color32::from_rgb(220, 70, 70)

@@ -20,6 +20,24 @@ pub fn show_viewer_canvas(
             });
             return;
         }
+        ConnectionStatus::Reconnecting {
+            attempt,
+            max_attempts,
+            delay_secs,
+        } => {
+            ui.centered_and_justified(|ui| {
+                ui.vertical_centered(|ui| {
+                    ui.spinner();
+                    ui.add_space(8.0);
+                    ui.heading(format!("Connection lost to {}", session.profile.address()));
+                    ui.add_space(4.0);
+                    ui.label(format!(
+                        "Reconnecting (attempt {attempt}/{max_attempts}, retrying in {delay_secs}s)..."
+                    ));
+                });
+            });
+            return;
+        }
         ConnectionStatus::Error(err) => {
             ui.centered_and_justified(|ui| {
                 ui.vertical_centered(|ui| {

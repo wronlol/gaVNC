@@ -211,6 +211,15 @@ impl SettingsDialogState {
                             .changed();
                         changed |= ui
                             .checkbox(
+                                &mut history.settings.send_clipboard_on_connect,
+                                "Send host clipboard to remote on connect",
+                            )
+                            .on_hover_text(
+                                "Automatically copies your current local clipboard to the remote PC as soon as a session connects",
+                            )
+                            .changed();
+                        changed |= ui
+                            .checkbox(
                                 &mut history.settings.show_hud_overlay,
                                 "Show FPS / bandwidth HUD overlay",
                             )

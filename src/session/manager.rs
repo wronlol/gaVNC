@@ -13,6 +13,11 @@ use uuid::Uuid;
 pub enum ConnectionStatus {
     Connecting,
     Connected,
+    Reconnecting {
+        attempt: u32,
+        max_attempts: u32,
+        delay_secs: u64,
+    },
     Error(String),
     Disconnected,
 }
@@ -275,6 +280,13 @@ impl SessionManager {
                         session.status = ConnectionStatus::Connected;
                         session.resize_framebuffer(width, height);
                         history.record_connected(session.profile.id, Some((width, height)));
+                        if history.settings.send_clipboard_on_connect {
+                            if let Some(text) = clipboard.read_text() {
+                                if !text.is_empty() {
+                                    let _ = session.cmd_tx.send(SessionCommand::SendClipboard(text));
+                                }
+                            }
+                        }
                     }
                     SessionEvent::Resized { width, height } => {
                         session.resize_framebuffer(width, height);
@@ -311,6 +323,18 @@ impl SessionManager {
                     SessionEvent::Error(msg) => {
                         session.pending_auth = None;
                         session.status = ConnectionStatus::Error(msg);
+                    }
+                    SessionEvent::Reconnecting {
+                        attempt,
+                        max_attempts,
+                        delay_secs,
+                    } => {
+                        session.pending_auth = None;
+                        session.status = ConnectionStatus::Reconnecting {
+                            attempt,
+                            max_attempts,
+                            delay_secs,
+                        };
                     }
                     SessionEvent::AuthRequired {
                         reply_tx,

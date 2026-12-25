@@ -20,6 +20,8 @@ pub enum HistoryViewMode {
 pub struct AppSettings {
     pub save_thumbnails_by_default: bool,
     pub clipboard_sync_enabled: bool,
+    #[serde(default)]
+    pub send_clipboard_on_connect: bool,
     pub show_hud_overlay: bool,
     pub sort_order: profile::SortOrder,
     pub dark_mode: bool,
@@ -32,6 +34,7 @@ impl Default for AppSettings {
         Self {
             save_thumbnails_by_default: true,
             clipboard_sync_enabled: true,
+            send_clipboard_on_connect: false,
             show_hud_overlay: false,
             sort_order: profile::SortOrder::LastConnected,
             dark_mode: true,
