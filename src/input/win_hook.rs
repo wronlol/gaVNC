@@ -109,6 +109,8 @@ struct Msg {
 }
 
 extern "system" {
+    fn GetModuleHandleW(lp_module_name: *const u16) -> isize;
+    fn GetLastError() -> u32;
     fn SetWindowsHookExW(
         id_hook: i32,
         lpfn: Option<extern "system" fn(i32, usize, isize) -> isize>,
@@ -218,16 +220,20 @@ impl WinHook {
             return None;
         }
 
-        let (tid_tx, tid_rx) = mpsc::channel();
+        let (init_tx, init_rx) = mpsc::channel();
         let join = thread::Builder::new()
             .name("gavnc-win-hook".into())
             .spawn(move || unsafe {
                 let tid = GetCurrentThreadId();
-                let _ = tid_tx.send(tid);
-                let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(low_level_keyboard_proc), 0, 0);
+                let hmod = GetModuleHandleW(std::ptr::null());
+                let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(low_level_keyboard_proc), hmod, 0);
                 if hook == 0 {
+                    let err = GetLastError();
+                    tracing::error!("SetWindowsHookExW(WH_KEYBOARD_LL) failed: error {err}");
+                    let _ = init_tx.send(Err(err));
                     return;
                 }
+                let _ = init_tx.send(Ok(tid));
                 let mut msg = std::mem::zeroed::<Msg>();
                 while GetMessageW(&mut msg, 0, 0, 0) > 0 {
                     TranslateMessage(&msg);
@@ -237,7 +243,7 @@ impl WinHook {
             })
             .ok()?;
 
-        let thread_id = tid_rx.recv().ok()?;
+        let thread_id = init_rx.recv().ok()?.ok()?;
         Some(Self {
             state,
             rx,
@@ -313,5 +319,11 @@ mod tests {
             classify_hook_key(VK_ESCAPE, false, true, false, true),
             HookAction::CaptureWithCtrl(XK_ESCAPE)
         );
+    }
+
+    #[test]
+    fn hook_installs_and_stops_cleanly() {
+        let hook = WinHook::start().expect("WH_KEYBOARD_LL hook should install");
+        drop(hook);
     }
 }
