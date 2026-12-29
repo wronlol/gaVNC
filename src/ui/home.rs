@@ -311,7 +311,7 @@ impl HomeState {
                 }
                 HistoryViewMode::Table => {
                     egui::Grid::new("connections_table")
-                        .num_columns(7)
+                        .num_columns(8)
                         .striped(true)
                         .spacing([16.0, 6.0])
                         .min_col_width(40.0)
@@ -319,6 +319,7 @@ impl HomeState {
                             // Header row
                             ui.strong("");
                             ui.strong("Name / Alias");
+                            ui.strong("PC Name");
                             ui.strong("IP / Address");
                             ui.strong("Last Connected");
                             ui.strong("Connects");
@@ -339,6 +340,13 @@ impl HomeState {
                                 {
                                     action = connect_action_for(&profile);
                                 }
+
+                                let pc_name = profile
+                                    .remote_name
+                                    .as_deref()
+                                    .filter(|n| !n.trim().is_empty())
+                                    .unwrap_or("—");
+                                ui.label(pc_name);
 
                                 ui.label(egui::RichText::new(profile.address()).monospace());
                                 ui.label(format_last_connected(&profile));

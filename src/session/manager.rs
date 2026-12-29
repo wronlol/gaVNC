@@ -276,10 +276,22 @@ impl SessionManager {
             while let Ok(evt) = session.evt_rx.try_recv() {
                 needs_repaint = true;
                 match evt {
-                    SessionEvent::Connected { width, height, .. } => {
+                    SessionEvent::Connected {
+                        width,
+                        height,
+                        server_name,
+                    } => {
                         session.status = ConnectionStatus::Connected;
                         session.resize_framebuffer(width, height);
-                        history.record_connected(session.profile.id, Some((width, height)));
+                        let remote_name = (!server_name.is_empty()).then_some(server_name);
+                        if let Some(name) = &remote_name {
+                            session.profile.remote_name = Some(name.clone());
+                        }
+                        history.record_connected(
+                            session.profile.id,
+                            Some((width, height)),
+                            remote_name,
+                        );
                         if history.settings.send_clipboard_on_connect {
                             if let Some(text) = clipboard.read_text() {
                                 if !text.is_empty() {

@@ -84,12 +84,20 @@ impl HistoryStore {
     }
 
     /// Records a successful connection attempt and updates timestamps/counts.
-    pub fn record_connected(&mut self, id: Uuid, resolution: Option<(u16, u16)>) {
+    pub fn record_connected(
+        &mut self,
+        id: Uuid,
+        resolution: Option<(u16, u16)>,
+        remote_name: Option<String>,
+    ) {
         if let Some(p) = self.profiles.iter_mut().find(|p| p.id == id) {
             p.connect_count = p.connect_count.saturating_add(1);
             p.last_connected_at = Some(Utc::now());
             if resolution.is_some() {
                 p.last_resolution = resolution;
+            }
+            if let Some(name) = remote_name.filter(|n| !n.trim().is_empty()) {
+                p.remote_name = Some(name);
             }
         }
         let _ = self.save();
@@ -132,6 +140,9 @@ impl HistoryStore {
                 p.alias.to_ascii_lowercase().contains(&q)
                     || p.host.to_ascii_lowercase().contains(&q)
                     || p.address().to_ascii_lowercase().contains(&q)
+                    || p.remote_name
+                        .as_deref()
+                        .is_some_and(|n| n.to_ascii_lowercase().contains(&q))
                     || p.tags.iter().any(|t| t.to_ascii_lowercase().contains(&q))
             })
             .collect();

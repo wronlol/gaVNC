@@ -52,7 +52,16 @@ pub fn show_tab_bar(
                     ui.painter()
                         .circle_filled(dot_rect.center(), 4.0, status_color);
 
-                    let title = session.profile.display_name();
+                    let base = session.profile.display_name();
+                    let title = match session
+                        .profile
+                        .remote_name
+                        .as_deref()
+                        .filter(|n| !n.trim().is_empty() && !n.eq_ignore_ascii_case(&base))
+                    {
+                        Some(pc_name) => format!("{base} ({pc_name})"),
+                        None => base,
+                    };
                     let resp = ui.selectable_label(is_active, title);
                     if resp.clicked() {
                         action = TabBarAction::SelectTab(idx);

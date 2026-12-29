@@ -89,6 +89,8 @@ pub struct ConnectionProfile {
     pub connect_count: u64,
     pub last_connected_at: Option<DateTime<Utc>>,
     pub last_resolution: Option<(u16, u16)>,
+    #[serde(default)]
+    pub remote_name: Option<String>,
 }
 
 impl ConnectionProfile {
@@ -111,6 +113,7 @@ impl ConnectionProfile {
             connect_count: 0,
             last_connected_at: None,
             last_resolution: None,
+            remote_name: None,
         }
     }
 

@@ -23,6 +23,7 @@ pub enum SessionEvent {
     Connected {
         width: u16,
         height: u16,
+        server_name: String,
     },
     FramebufferRect {
         x: u16,
@@ -326,6 +327,7 @@ pub async fn run_vnc_session(
                                         let _ = evt_tx.send(SessionEvent::Connected {
                                             width: screen.width,
                                             height: screen.height,
+                                            server_name: vnc.server_name().trim().to_string(),
                                         });
                                     } else {
                                         let _ = evt_tx.send(SessionEvent::Resized {
