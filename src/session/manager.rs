@@ -360,6 +360,10 @@ impl SessionManager {
 
         if needs_repaint {
             ctx.request_repaint();
+        } else if !self.sessions.is_empty() {
+            // Wake the UI loop regularly while sessions are open so background VNC
+            // framebuffer updates appear even when the mouse is not moving.
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
         }
     }
 }

@@ -108,12 +108,22 @@ pub fn show_viewer_canvas(
                     }
                     session.send_pointer(rx, ry, mask);
 
-                    let scroll = ui.input(|i| i.smooth_scroll_delta);
-                    if scroll.y > 1.0 {
-                        session.send_pointer(rx, ry, mask | (1 << 3));
-                        session.send_pointer(rx, ry, mask);
-                    } else if scroll.y < -1.0 {
-                        session.send_pointer(rx, ry, mask | (1 << 4));
+                    // Use unsmoothed raw MouseWheel events instead of smooth_scroll_delta,
+                    // which decays across multiple frames and causes one notch to send ~6 clicks.
+                    let wheel_events: Vec<f32> = ui.input(|i| {
+                        i.events
+                            .iter()
+                            .filter_map(|ev| match ev {
+                                egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 => {
+                                    Some(delta.y)
+                                }
+                                _ => None,
+                            })
+                            .collect()
+                    });
+                    for dy in wheel_events {
+                        let bit = if dy > 0.0 { 1 << 3 } else { 1 << 4 };
+                        session.send_pointer(rx, ry, mask | bit);
                         session.send_pointer(rx, ry, mask);
                     }
                 }

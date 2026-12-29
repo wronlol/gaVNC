@@ -166,6 +166,10 @@ async fn connect_and_authenticate(
                 .add_encoding(VncEncoding::Zrle)
                 .add_encoding(VncEncoding::CopyRect),
         };
+        // Negotiate CursorPseudo so the server stops baking the remote cursor into
+        // the framebuffer. SetCursor events are intentionally ignored so only the
+        // local Windows cursor is visible.
+        connector = connector.add_encoding(VncEncoding::CursorPseudo);
 
         match connector.build() {
             Ok(state) => match state.try_start().await {
