@@ -30,6 +30,12 @@ pub struct AppSettings {
     pub ctrl_w_closes_tab: bool,
     #[serde(default = "default_true")]
     pub ctrl_tab_switches_tab: bool,
+    #[serde(default)]
+    pub f11_toggles_fullscreen: bool,
+    #[serde(default = "default_true")]
+    pub capture_win_key: bool,
+    #[serde(default)]
+    pub capture_system_shortcuts: bool,
     pub show_hud_overlay: bool,
     pub sort_order: profile::SortOrder,
     pub dark_mode: bool,
@@ -45,6 +51,9 @@ impl Default for AppSettings {
             send_clipboard_on_connect: false,
             ctrl_w_closes_tab: true,
             ctrl_tab_switches_tab: true,
+            f11_toggles_fullscreen: false,
+            capture_win_key: true,
+            capture_system_shortcuts: false,
             show_hud_overlay: false,
             sort_order: profile::SortOrder::LastConnected,
             dark_mode: true,

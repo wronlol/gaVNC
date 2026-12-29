@@ -3,7 +3,8 @@ use crate::config::history::HistoryStore;
 use crate::config::profile::ConnectionProfile;
 use crate::config::vault;
 use crate::input::special_keys::StickyModifiers;
-use crate::session::manager::SessionManager;
+use crate::input::win_hook::WinHook;
+use crate::session::manager::{ConnectionStatus, SessionManager};
 use crate::ui::dialogs::{show_password_prompt_dialog, EditProfileDialog, SettingsDialogState};
 use crate::ui::home::{HomeAction, HomeState};
 use crate::ui::tab_bar::{show_tab_bar, TabBarAction};
@@ -22,6 +23,7 @@ pub struct GaVncApp {
     pub settings_dialog: SettingsDialogState,
     pub edit_dialog: Option<EditProfileDialog>,
     pub status_toast: Option<String>,
+    pub win_hook: Option<WinHook>,
 }
 
 impl GaVncApp {
@@ -54,6 +56,7 @@ impl GaVncApp {
             settings_dialog: SettingsDialogState::default(),
             edit_dialog: None,
             status_toast: None,
+            win_hook: WinHook::start(),
         })
     }
 
@@ -74,12 +77,7 @@ impl eframe::App for GaVncApp {
             ctx.set_visuals(egui::Visuals::light());
         }
 
-        // Global F11 fullscreen shortcut
-        if ctx.input(|i| i.key_pressed(egui::Key::F11)) {
-            self.toggle_fullscreen(&ctx);
-        }
-
-        // Global tab shortcuts (skipped when a modal dialog or password prompt is open)
+        // Global tab / fullscreen shortcuts (skipped when a modal dialog or password prompt is open)
         let modal_open = self.edit_dialog.is_some()
             || self.settings_dialog.open
             || self
@@ -89,6 +87,12 @@ impl eframe::App for GaVncApp {
                 .is_some_and(|s| s.pending_auth.is_some());
 
         if !modal_open {
+            if self.history.settings.f11_toggles_fullscreen
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F11))
+            {
+                self.toggle_fullscreen(&ctx);
+            }
+
             if self.history.settings.ctrl_w_closes_tab
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::W))
             {
@@ -109,6 +113,30 @@ impl eframe::App for GaVncApp {
                     Some(idx) => (idx + 1) % len,
                     None => 0,
                 });
+            }
+        }
+
+        // Update Windows low-level keyboard hook & forward any captured keys
+        if let Some(hook) = &self.win_hook {
+            let active_session = self
+                .sessions
+                .active_tab
+                .and_then(|idx| self.sessions.sessions.get(idx));
+            let hook_active = !modal_open
+                && active_session
+                    .is_some_and(|s| s.status == ConnectionStatus::Connected && !s.view_only);
+            let grab_override = active_session.is_some_and(|s| s.keyboard_grab);
+            hook.set_state(
+                hook_active,
+                self.history.settings.capture_win_key || grab_override,
+                self.history.settings.capture_system_shortcuts || grab_override,
+            );
+            if let Some(s) = active_session {
+                for (keysym, down) in hook.drain_events() {
+                    s.send_key(keysym, down);
+                }
+            } else {
+                let _ = hook.drain_events();
             }
         }
 

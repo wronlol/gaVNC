@@ -238,6 +238,35 @@ impl SettingsDialogState {
                             .changed();
                         changed |= ui
                             .checkbox(
+                                &mut history.settings.f11_toggles_fullscreen,
+                                "F11 toggles fullscreen",
+                            )
+                            .on_hover_text(
+                                "When disabled (default), F11 is forwarded to the remote host instead of toggling fullscreen",
+                            )
+                            .changed();
+                        ui.separator();
+                        ui.label(egui::RichText::new("Windows Key Capture").strong());
+                        changed |= ui
+                            .checkbox(
+                                &mut history.settings.capture_win_key,
+                                "Capture Windows key",
+                            )
+                            .on_hover_text(
+                                "Sends the Windows key to the remote host instead of opening your local Start menu while a session is active",
+                            )
+                            .changed();
+                        changed |= ui
+                            .checkbox(
+                                &mut history.settings.capture_system_shortcuts,
+                                "Capture Alt+Tab, Alt+F4 and system shortcuts",
+                            )
+                            .on_hover_text(
+                                "Opt-in low-level hook that captures Alt+Tab, Alt+F4, Alt+Esc, and Ctrl+Esc while a VNC session is active",
+                            )
+                            .changed();
+                        changed |= ui
+                            .checkbox(
                                 &mut history.settings.show_hud_overlay,
                                 "Show FPS / bandwidth HUD overlay",
                             )
@@ -319,7 +348,7 @@ impl SettingsDialogState {
                         ui.strong("Shortcuts:");
                         ui.label(
                             egui::RichText::new(
-                                "F11: Toggle Fullscreen  •  Ctrl+W: Close tab  •  Ctrl+Tab: Next tab\nMiddle-click tab: Close  •  Grab Keys: Capture Alt+Tab / Win",
+                                "F11: Toggle Fullscreen (opt-in)  •  Ctrl+W: Close tab  •  Ctrl+Tab: Next tab\nMiddle-click tab: Close  •  Grab Keys: Capture Alt+Tab / Win",
                             )
                             .small()
                             .weak(),
