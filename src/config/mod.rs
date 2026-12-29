@@ -15,6 +15,10 @@ pub enum HistoryViewMode {
     Table,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// Global application settings persisted alongside connection history.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
@@ -22,6 +26,10 @@ pub struct AppSettings {
     pub clipboard_sync_enabled: bool,
     #[serde(default)]
     pub send_clipboard_on_connect: bool,
+    #[serde(default = "default_true")]
+    pub ctrl_w_closes_tab: bool,
+    #[serde(default = "default_true")]
+    pub ctrl_tab_switches_tab: bool,
     pub show_hud_overlay: bool,
     pub sort_order: profile::SortOrder,
     pub dark_mode: bool,
@@ -35,6 +43,8 @@ impl Default for AppSettings {
             save_thumbnails_by_default: true,
             clipboard_sync_enabled: true,
             send_clipboard_on_connect: false,
+            ctrl_w_closes_tab: true,
+            ctrl_tab_switches_tab: true,
             show_hud_overlay: false,
             sort_order: profile::SortOrder::LastConnected,
             dark_mode: true,

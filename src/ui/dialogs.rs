@@ -220,6 +220,24 @@ impl SettingsDialogState {
                             .changed();
                         changed |= ui
                             .checkbox(
+                                &mut history.settings.ctrl_w_closes_tab,
+                                "Ctrl+W closes active tab",
+                            )
+                            .on_hover_text(
+                                "When disabled, Ctrl+W is forwarded to the remote host instead of closing the tab",
+                            )
+                            .changed();
+                        changed |= ui
+                            .checkbox(
+                                &mut history.settings.ctrl_tab_switches_tab,
+                                "Ctrl+Tab switches to next tab",
+                            )
+                            .on_hover_text(
+                                "When disabled, Ctrl+Tab is forwarded to the remote host instead of switching tabs",
+                            )
+                            .changed();
+                        changed |= ui
+                            .checkbox(
                                 &mut history.settings.show_hud_overlay,
                                 "Show FPS / bandwidth HUD overlay",
                             )
@@ -301,7 +319,7 @@ impl SettingsDialogState {
                         ui.strong("Shortcuts:");
                         ui.label(
                             egui::RichText::new(
-                                "F11: Toggle Fullscreen  •  Middle-click tab: Close  •  Grab Keys: Capture Alt+Tab / Win",
+                                "F11: Toggle Fullscreen  •  Ctrl+W: Close tab  •  Ctrl+Tab: Next tab\nMiddle-click tab: Close  •  Grab Keys: Capture Alt+Tab / Win",
                             )
                             .small()
                             .weak(),

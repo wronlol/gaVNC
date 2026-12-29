@@ -79,6 +79,39 @@ impl eframe::App for GaVncApp {
             self.toggle_fullscreen(&ctx);
         }
 
+        // Global tab shortcuts (skipped when a modal dialog or password prompt is open)
+        let modal_open = self.edit_dialog.is_some()
+            || self.settings_dialog.open
+            || self
+                .sessions
+                .active_tab
+                .and_then(|idx| self.sessions.sessions.get(idx))
+                .is_some_and(|s| s.pending_auth.is_some());
+
+        if !modal_open {
+            if self.history.settings.ctrl_w_closes_tab
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::W))
+            {
+                if let Some(idx) = self.sessions.active_tab {
+                    if let Some(s) = self.sessions.sessions.get(idx) {
+                        self.home.invalidate_thumbnail(s.profile.id);
+                    }
+                    self.sessions.close_tab(idx, &self.history);
+                }
+            }
+
+            if self.history.settings.ctrl_tab_switches_tab
+                && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Tab))
+                && !self.sessions.sessions.is_empty()
+            {
+                let len = self.sessions.sessions.len();
+                self.sessions.active_tab = Some(match self.sessions.active_tab {
+                    Some(idx) => (idx + 1) % len,
+                    None => 0,
+                });
+            }
+        }
+
         // Poll active VNC sessions & clipboard
         self.sessions
             .poll_all(&ctx, &mut self.history, &mut self.clipboard);
