@@ -8,6 +8,7 @@ pub fn show_viewer_canvas(
     ui: &mut egui::Ui,
     session: &mut VncSession,
     show_hud: bool,
+    allow_focus: bool,
 ) {
     match &session.status {
         ConnectionStatus::Connecting => {
@@ -81,9 +82,28 @@ pub fn show_viewer_canvas(
             egui::Color32::WHITE,
         );
 
-        // Request keyboard focus when clicked or hovered
-        if response.clicked() || (session.keyboard_grab && response.hovered()) {
+        // Request keyboard focus when clicked, grabbed+hovered, or when no other widget owns focus
+        if allow_focus
+            && (response.clicked()
+                || (session.keyboard_grab && response.hovered())
+                || ui.memory(|m| m.focused().is_none()))
+        {
             response.request_focus();
+        }
+
+        // Keep Tab, Arrow keys, and Escape locked to the canvas instead of moving egui UI focus
+        if allow_focus && response.has_focus() {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: true,
+                    },
+                );
+            });
         }
 
         // Pointer input translation
@@ -130,7 +150,7 @@ pub fn show_viewer_canvas(
             }
 
             // Keyboard input translation when canvas has focus
-            if response.has_focus() || session.keyboard_grab {
+            if allow_focus && (response.has_focus() || session.keyboard_grab) {
                 let events = ui.input(|i| i.events.clone());
                 for ev in events {
                     if let egui::Event::Key {

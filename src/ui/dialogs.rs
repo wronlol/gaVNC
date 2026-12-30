@@ -174,6 +174,7 @@ impl SettingsDialogState {
         history: &mut HistoryStore,
         clipboard: &mut ClipboardBridge,
         status_toast: &mut Option<String>,
+        hook_installed: bool,
     ) {
         if !self.open {
             return;
@@ -265,6 +266,17 @@ impl SettingsDialogState {
                                 "Opt-in low-level hook that captures Alt+Tab, Alt+F4, Alt+Esc, and Ctrl+Esc while a VNC session is active",
                             )
                             .changed();
+                        if hook_installed {
+                            ui.colored_label(
+                                egui::Color32::from_rgb(90, 210, 120),
+                                egui::RichText::new("Windows keyboard hook: Active").small(),
+                            );
+                        } else {
+                            ui.colored_label(
+                                egui::Color32::LIGHT_RED,
+                                egui::RichText::new("Windows keyboard hook: Failed to install").small(),
+                            );
+                        }
                         changed |= ui
                             .checkbox(
                                 &mut history.settings.show_hud_overlay,

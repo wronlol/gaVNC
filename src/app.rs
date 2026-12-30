@@ -217,7 +217,12 @@ impl eframe::App for GaVncApp {
             .show(ui, |ui| {
                 if let Some(active_idx) = self.sessions.active_tab {
                     if let Some(session) = self.sessions.sessions.get_mut(active_idx) {
-                        show_viewer_canvas(ui, session, self.history.settings.show_hud_overlay);
+                        show_viewer_canvas(
+                            ui,
+                            session,
+                            self.history.settings.show_hud_overlay,
+                            !modal_open,
+                        );
                     }
                 } else {
                     match self.home.show(ui, &mut self.history) {
@@ -250,6 +255,7 @@ impl eframe::App for GaVncApp {
             &mut self.history,
             &mut self.clipboard,
             &mut self.status_toast,
+            self.win_hook.is_some(),
         );
     }
 

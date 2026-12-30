@@ -16,6 +16,7 @@ const VK_RCONTROL: u32 = 0xA3;
 const VK_LMENU: u32 = 0xA4;
 const VK_RMENU: u32 = 0xA5;
 const VK_CONTROL: i32 = 0x11;
+const VK_MENU: i32 = 0x12;
 
 const LLKHF_ALTDOWN: u32 = 0x20;
 const WM_KEYDOWN: usize = 0x0100;
@@ -160,7 +161,8 @@ extern "system" fn low_level_keyboard_proc(n_code: i32, w_param: usize, l_param:
                         unsafe { GetWindowThreadProcessId(fg_hwnd, &mut fg_pid) };
                     }
                     if fg_pid == state.process_id {
-                        let alt_down = (kb.flags & LLKHF_ALTDOWN) != 0;
+                        let alt_down = (kb.flags & LLKHF_ALTDOWN) != 0
+                            || unsafe { GetAsyncKeyState(VK_MENU) } < 0;
                         let ctrl_down = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
                         let cap_win = state.capture_win_key.load(Ordering::Relaxed);
                         let cap_sys = state.capture_system_shortcuts.load(Ordering::Relaxed);
