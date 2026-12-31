@@ -1,5 +1,5 @@
 use crate::input::keymap::{XK_ALT_L, XK_CONTROL_L, XK_ESCAPE, XK_F4, XK_SUPER_L, XK_TAB};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
@@ -73,14 +73,30 @@ pub fn classify_hook_key(
 }
 
 struct SharedHookState {
+    alive: AtomicBool,
     active: AtomicBool,
     capture_win_key: AtomicBool,
     capture_system_shortcuts: AtomicBool,
     alt_down_sent: AtomicBool,
     ctrl_down_sent: AtomicBool,
+    seen_count: AtomicU64,
+    active_count: AtomicU64,
+    fg_match_count: AtomicU64,
     captured_count: AtomicU64,
+    last_vk: AtomicU32,
     tx: Sender<(u32, bool)>,
     process_id: u32,
+}
+
+/// Live diagnostics from the Windows `WH_KEYBOARD_LL` hook.
+#[derive(Debug, Clone, Copy)]
+pub struct HookDiagnostics {
+    pub alive: bool,
+    pub seen: u64,
+    pub active: u64,
+    pub fg_match: u64,
+    pub captured: u64,
+    pub last_vk: u32,
 }
 
 static HOOK_STATE: OnceLock<Arc<SharedHookState>> = OnceLock::new();
@@ -140,6 +156,8 @@ extern "system" fn low_level_keyboard_proc(n_code: i32, w_param: usize, l_param:
 
             if is_down || is_up {
                 let kb = unsafe { &*(l_param as *const KbdLlHookStruct) };
+                state.seen_count.fetch_add(1, Ordering::Relaxed);
+                state.last_vk.store(kb.vk_code, Ordering::Relaxed);
 
                 // If we previously synthesized Alt/Ctrl down for an intercepted shortcut,
                 // release it remotely as soon as the physical modifier key is released.
@@ -156,12 +174,14 @@ extern "system" fn low_level_keyboard_proc(n_code: i32, w_param: usize, l_param:
                 }
 
                 if state.active.load(Ordering::Relaxed) {
+                    state.active_count.fetch_add(1, Ordering::Relaxed);
                     let mut fg_pid = 0u32;
                     let fg_hwnd = unsafe { GetForegroundWindow() };
                     if fg_hwnd != 0 {
                         unsafe { GetWindowThreadProcessId(fg_hwnd, &mut fg_pid) };
                     }
                     if fg_pid == state.process_id {
+                        state.fg_match_count.fetch_add(1, Ordering::Relaxed);
                         let alt_down = (kb.flags & LLKHF_ALTDOWN) != 0
                             || unsafe { GetAsyncKeyState(VK_MENU) } < 0;
                         let ctrl_down = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
@@ -214,12 +234,17 @@ impl WinHook {
     pub fn start() -> Option<Self> {
         let (tx, rx) = mpsc::channel();
         let state = Arc::new(SharedHookState {
+            alive: AtomicBool::new(false),
             active: AtomicBool::new(false),
             capture_win_key: AtomicBool::new(true),
             capture_system_shortcuts: AtomicBool::new(false),
             alt_down_sent: AtomicBool::new(false),
             ctrl_down_sent: AtomicBool::new(false),
+            seen_count: AtomicU64::new(0),
+            active_count: AtomicU64::new(0),
+            fg_match_count: AtomicU64::new(0),
             captured_count: AtomicU64::new(0),
+            last_vk: AtomicU32::new(0),
             tx,
             process_id: unsafe { GetCurrentProcessId() },
         });
@@ -228,6 +253,7 @@ impl WinHook {
         }
 
         let (init_tx, init_rx) = mpsc::channel();
+        let state_thread = Arc::clone(&state);
         let join = thread::Builder::new()
             .name("gavnc-win-hook".into())
             .spawn(move || unsafe {
@@ -240,12 +266,14 @@ impl WinHook {
                     let _ = init_tx.send(Err(err));
                     return;
                 }
+                state_thread.alive.store(true, Ordering::Relaxed);
                 let _ = init_tx.send(Ok(tid));
                 let mut msg = std::mem::zeroed::<Msg>();
                 while GetMessageW(&mut msg, 0, 0, 0) > 0 {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
+                state_thread.alive.store(false, Ordering::Relaxed);
                 UnhookWindowsHookEx(hook);
             })
             .ok()?;
@@ -270,9 +298,16 @@ impl WinHook {
             .store(capture_system_shortcuts, Ordering::Relaxed);
     }
 
-    /// Returns how many key events have been intercepted by the hook so far.
-    pub fn captured_count(&self) -> u64 {
-        self.state.captured_count.load(Ordering::Relaxed)
+    /// Returns live diagnostic counters from the hook callback.
+    pub fn diagnostics(&self) -> HookDiagnostics {
+        HookDiagnostics {
+            alive: self.state.alive.load(Ordering::Relaxed),
+            seen: self.state.seen_count.load(Ordering::Relaxed),
+            active: self.state.active_count.load(Ordering::Relaxed),
+            fg_match: self.state.fg_match_count.load(Ordering::Relaxed),
+            captured: self.state.captured_count.load(Ordering::Relaxed),
+            last_vk: self.state.last_vk.load(Ordering::Relaxed),
+        }
     }
 
     /// Drains all captured `(keysym, down)` events since the last frame.
@@ -335,6 +370,8 @@ mod tests {
 
     #[test]
     fn hook_installs_and_stops_cleanly() {
+        assert_eq!(std::mem::size_of::<KbdLlHookStruct>(), 24);
+        assert_eq!(std::mem::size_of::<Msg>(), 48);
         let hook = WinHook::start().expect("WH_KEYBOARD_LL hook should install");
         drop(hook);
     }

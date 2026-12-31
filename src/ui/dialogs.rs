@@ -174,7 +174,7 @@ impl SettingsDialogState {
         history: &mut HistoryStore,
         clipboard: &mut ClipboardBridge,
         status_toast: &mut Option<String>,
-        hook_captured_count: Option<u64>,
+        hook_diag: Option<crate::input::win_hook::HookDiagnostics>,
     ) {
         if !self.open {
             return;
@@ -266,12 +266,24 @@ impl SettingsDialogState {
                                 "Opt-in low-level hook that captures Alt+Tab, Alt+F4, Alt+Esc, and Ctrl+Esc while a VNC session is active",
                             )
                             .changed();
-                        if let Some(count) = hook_captured_count {
+                        if let Some(d) = hook_diag {
+                            let color = if d.alive {
+                                egui::Color32::from_rgb(90, 210, 120)
+                            } else {
+                                egui::Color32::LIGHT_RED
+                            };
                             ui.colored_label(
-                                egui::Color32::from_rgb(90, 210, 120),
+                                color,
                                 egui::RichText::new(format!(
-                                    "Windows keyboard hook: Active (captured: {count})"
+                                    "Hook: {} | seen:{} act:{} fg:{} cap:{} vk:0x{:02X}",
+                                    if d.alive { "Alive" } else { "Stopped" },
+                                    d.seen,
+                                    d.active,
+                                    d.fg_match,
+                                    d.captured,
+                                    d.last_vk
                                 ))
+                                .monospace()
                                 .small(),
                             );
                         } else {
