@@ -255,7 +255,7 @@ impl eframe::App for GaVncApp {
             &mut self.history,
             &mut self.clipboard,
             &mut self.status_toast,
-            self.win_hook.is_some(),
+            self.win_hook.as_ref().map(|h| h.captured_count()),
         );
     }
 

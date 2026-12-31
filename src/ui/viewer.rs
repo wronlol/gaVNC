@@ -153,36 +153,56 @@ pub fn show_viewer_canvas(
             if allow_focus && (response.has_focus() || session.keyboard_grab) {
                 let events = ui.input(|i| i.events.clone());
                 for ev in events {
-                    if let egui::Event::Key {
-                        key,
-                        pressed,
-                        modifiers,
-                        ..
-                    } = ev
-                    {
-                        if let Some(ks) = egui_key_to_keysym(key, modifiers.shift) {
-                            if modifiers.ctrl && pressed {
-                                session.send_key(XK_CONTROL_L, true);
-                            }
-                            if modifiers.alt && pressed {
-                                session.send_key(XK_ALT_L, true);
-                            }
-                            if modifiers.shift && pressed {
-                                session.send_key(XK_SHIFT_L, true);
-                            }
-                            session.send_key(ks, pressed);
-                            if !pressed {
-                                if modifiers.ctrl {
-                                    session.send_key(XK_CONTROL_L, false);
+                    match ev {
+                        egui::Event::Copy => {
+                            session.send_key(XK_CONTROL_L, true);
+                            session.send_key(b'c' as u32, true);
+                            session.send_key(b'c' as u32, false);
+                            session.send_key(XK_CONTROL_L, false);
+                        }
+                        egui::Event::Cut => {
+                            session.send_key(XK_CONTROL_L, true);
+                            session.send_key(b'x' as u32, true);
+                            session.send_key(b'x' as u32, false);
+                            session.send_key(XK_CONTROL_L, false);
+                        }
+                        egui::Event::Paste(_) | egui::Event::PasteImage(_) => {
+                            session.send_key(XK_CONTROL_L, true);
+                            session.send_key(b'v' as u32, true);
+                            session.send_key(b'v' as u32, false);
+                            session.send_key(XK_CONTROL_L, false);
+                        }
+                        egui::Event::Key {
+                            key,
+                            pressed,
+                            modifiers,
+                            ..
+                        } => {
+                            if let Some(ks) = egui_key_to_keysym(key, modifiers.shift) {
+                                if modifiers.ctrl && pressed {
+                                    session.send_key(XK_CONTROL_L, true);
                                 }
-                                if modifiers.alt {
-                                    session.send_key(XK_ALT_L, false);
+                                if modifiers.alt && pressed {
+                                    session.send_key(XK_ALT_L, true);
                                 }
-                                if modifiers.shift {
-                                    session.send_key(XK_SHIFT_L, false);
+                                if modifiers.shift && pressed {
+                                    session.send_key(XK_SHIFT_L, true);
+                                }
+                                session.send_key(ks, pressed);
+                                if !pressed {
+                                    if modifiers.ctrl {
+                                        session.send_key(XK_CONTROL_L, false);
+                                    }
+                                    if modifiers.alt {
+                                        session.send_key(XK_ALT_L, false);
+                                    }
+                                    if modifiers.shift {
+                                        session.send_key(XK_SHIFT_L, false);
+                                    }
                                 }
                             }
                         }
+                        _ => {}
                     }
                 }
             }

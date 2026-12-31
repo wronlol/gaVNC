@@ -1,5 +1,5 @@
 use crate::input::keymap::{XK_ALT_L, XK_CONTROL_L, XK_ESCAPE, XK_F4, XK_SUPER_L, XK_TAB};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
@@ -78,6 +78,7 @@ struct SharedHookState {
     capture_system_shortcuts: AtomicBool,
     alt_down_sent: AtomicBool,
     ctrl_down_sent: AtomicBool,
+    captured_count: AtomicU64,
     tx: Sender<(u32, bool)>,
     process_id: u32,
 }
@@ -170,10 +171,12 @@ extern "system" fn low_level_keyboard_proc(n_code: i32, w_param: usize, l_param:
                         match classify_hook_key(kb.vk_code, alt_down, ctrl_down, cap_win, cap_sys) {
                             HookAction::Pass => {}
                             HookAction::Capture(keysym) => {
+                                state.captured_count.fetch_add(1, Ordering::Relaxed);
                                 let _ = state.tx.send((keysym, is_down));
                                 return 1;
                             }
                             HookAction::CaptureWithAlt(keysym) => {
+                                state.captured_count.fetch_add(1, Ordering::Relaxed);
                                 if is_down && !state.alt_down_sent.swap(true, Ordering::SeqCst) {
                                     let _ = state.tx.send((XK_ALT_L, true));
                                 }
@@ -181,6 +184,7 @@ extern "system" fn low_level_keyboard_proc(n_code: i32, w_param: usize, l_param:
                                 return 1;
                             }
                             HookAction::CaptureWithCtrl(keysym) => {
+                                state.captured_count.fetch_add(1, Ordering::Relaxed);
                                 if is_down && !state.ctrl_down_sent.swap(true, Ordering::SeqCst) {
                                     let _ = state.tx.send((XK_CONTROL_L, true));
                                 }
@@ -215,6 +219,7 @@ impl WinHook {
             capture_system_shortcuts: AtomicBool::new(false),
             alt_down_sent: AtomicBool::new(false),
             ctrl_down_sent: AtomicBool::new(false),
+            captured_count: AtomicU64::new(0),
             tx,
             process_id: unsafe { GetCurrentProcessId() },
         });
@@ -263,6 +268,11 @@ impl WinHook {
         self.state
             .capture_system_shortcuts
             .store(capture_system_shortcuts, Ordering::Relaxed);
+    }
+
+    /// Returns how many key events have been intercepted by the hook so far.
+    pub fn captured_count(&self) -> u64 {
+        self.state.captured_count.load(Ordering::Relaxed)
     }
 
     /// Drains all captured `(keysym, down)` events since the last frame.
